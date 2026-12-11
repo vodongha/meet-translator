@@ -1,0 +1,166 @@
+# Phiên dịch họp (EN → VI)
+
+Ứng dụng Windows dạng cửa sổ nổi, luôn nằm trên cùng. App nghe cuộc họp tiếng Anh
+(Teams, Zoom, Google Meet…) và hiện từng câu tiếng Anh kèm bản dịch tiếng Việt theo thời gian
+thực. App nghe trực tiếp âm thanh trên máy, nên **không cần thêm bot vào cuộc họp**.
+
+- **NGƯỜI KHÁC**: những gì phát ra loa hoặc tai nghe, tức là người khác trong cuộc họp.
+- **TÔI**: những gì bạn nói vào micro.
+
+Mỗi câu đi qua ba giai đoạn trong cùng một ô:
+
+| Giai đoạn | Hiển thị | Khi nào |
+|---|---|---|
+| Đang nói | Chữ tiếng Anh xám, nghiêng, có dấu "…" | khoảng 1 giây sau khi người nói bắt đầu |
+| Dứt câu | Chữ tiếng Anh chính xác + **bản dịch nhanh** vàng nhạt, nghiêng | ngay khi dứt câu |
+| Claude dịch xong | **Bản dịch Claude** vàng sáng thay bản nhanh | 5–8 giây sau khi dứt câu |
+
+---
+
+## 1. Yêu cầu
+
+- **Windows 10 hoặc 11.**
+- **Python 3.10 trở lên.** Tải ở [python.org](https://www.python.org/downloads/) và tích
+  **"Add python.exe to PATH"** khi cài.
+- **Claude Code CLI** đã đăng nhập bằng tài khoản Claude của bạn (xem bước 3). Không cần
+  API key.
+- **Nên dùng tai nghe** (xem [Xử lý sự cố](#5-xử-lý-sự-cố)).
+- Khoảng **1 GB dung lượng trống** cho thư viện và các mô hình.
+
+## 2. Tải mã nguồn
+
+```powershell
+git clone https://github.com/vodongha/meet-translator.git
+cd meet-translator
+```
+
+## 3. Cài đặt (chỉ làm một lần)
+
+**Bước 1. Đăng nhập Claude Code CLI.** App dùng tài khoản Claude của bạn qua lệnh `claude`.
+App Claude desktop đăng nhập riêng, nên CLI vẫn phải đăng nhập. Chạy lệnh dưới đây, rồi đăng
+nhập trên trình duyệt:
+
+```powershell
+claude auth login
+```
+
+Kiểm tra lại: `claude auth status` phải báo `"loggedIn": true`.
+
+**Bước 2. Tạo mô hình dịch nhanh trên máy.** Nháy đúp `setup_models.bat`, hoặc chạy:
+
+```powershell
+.\setup_models.bat
+```
+
+Script tạo `models\opus-mt-en-vi` (khoảng 74 MB). Để chuyển đổi, nó tải tạm khoảng 1 GB
+(torch) rồi tự xoá sau khi xong, mất vài phút. Bỏ qua bước này thì app vẫn chạy, chỉ không có
+bản dịch nhanh: phải chờ bản dịch Claude.
+
+**Bước 3. Mở app lần đầu.** Nháy đúp `run.bat`. Lần đầu:
+- app tự tạo thư mục `.venv` và cài thư viện (vài phút);
+- app tải hai mô hình nhận dạng giọng nói `small.en` (khoảng 480 MB) và `base.en` (khoảng
+  140 MB) vào bộ nhớ đệm HuggingFace. Trong lúc này, dòng trạng thái báo "Đang tải mô hình…".
+
+Các lần sau app mở trong vài giây.
+
+## 4. Sử dụng
+
+1. Mở cuộc họp như bình thường, rồi nháy đúp `run.bat`.
+2. Cửa sổ "Phiên dịch họp" hiện lên. Khi dòng trạng thái dưới đáy báo
+   **"Đang nghe loa và micro…"** là app đã sẵn sàng.
+3. Các thao tác:
+
+| Thao tác | Cách làm |
+|---|---|
+| Di chuyển cửa sổ | Kéo thanh tiêu đề |
+| Đổi kích thước | Kéo góc dưới bên phải |
+| Tạm dừng / tiếp tục nghe | Nút **⏸ Tạm dừng** / **▶ Tiếp tục** |
+| Xoá các câu đã hiện | Nút **Xoá** |
+| Thu nhỏ / đóng | Nút **—** / **✕** |
+| Sao chép chữ | Bôi đen chữ trong ô rồi `Ctrl+C` |
+
+Cửa sổ **không có biểu tượng trên taskbar**. Nếu bị che, tìm nó trên màn hình; cửa sổ luôn
+nằm trên cùng. Cửa sổ đen của `run.bat` nháy lên rồi tắt là bình thường.
+
+App nghe **loa và micro mặc định của Windows**. Nếu đổi tai nghe khi app đang chạy, đóng và mở
+lại app.
+
+## 5. Xử lý sự cố
+
+Khi có lỗi, app ghi chi tiết vào `app.log` trong thư mục app. Gửi file này khi cần hỗ trợ.
+
+| Hiện tượng | Nguyên nhân và cách xử lý |
+|---|---|
+| Dưới câu hiện *"Claude Code chưa đăng nhập…"* | Chạy `claude auth login` (bước 1), rồi mở lại app |
+| Dưới câu hiện *"Không tìm thấy lệnh 'claude'"* | Chưa cài Claude Code CLI, hoặc `claude` không có trong PATH |
+| Có tiếng Anh nhưng chỉ có bản dịch nhạt, không có bản vàng sáng | Claude không dịch được câu đó. Rê chuột lên bản dịch để xem lý do |
+| Mỗi câu hiện hai lần (một TÔI, một NGƯỜI KHÁC) | Bạn dùng loa ngoài nên micro thu lại tiếng loa. Dùng tai nghe, hoặc đặt `"capture_mic": false` |
+| Không hiện gì khi người khác nói | Kiểm tra âm thanh có phát ra **thiết bị mặc định** của Windows không (Settings → Sound → Output) |
+| Không hiện gì khi bạn nói | Kiểm tra micro mặc định (Settings → Sound → Input) và quyền micro cho ứng dụng desktop |
+| Dòng trạng thái báo *"Không thu được… Đang thử lại…"* | Tai nghe vừa ngắt kết nối. App tự thử lại sau mỗi 3 giây |
+| App mở rồi tắt ngay | Xem `app.log`. Thử chạy `.venv\Scripts\python.exe app.py` trong terminal để thấy lỗi trực tiếp |
+| Máy nóng hoặc chậm | Đặt `"live_captions": false`, hoặc dùng `"live_caption_model": "tiny.en"` |
+| Bản dịch Claude đến chậm | Tăng `"claude_code_sessions"` lên 4, hoặc dùng `"translator": "api"` nếu có API key |
+
+## 6. Tuỳ chỉnh
+
+App tự tạo `config.json` ở lần chạy đầu. Sửa file rồi mở lại app để áp dụng.
+
+| Khoá | Mặc định | Ý nghĩa |
+|---|---|---|
+| `translator` | `claude_code` | `claude_code`: dùng tài khoản Claude qua Claude Code CLI. `api`: gọi thẳng Claude API, cần biến môi trường `ANTHROPIC_API_KEY` |
+| `claude_code_model` | `haiku` | Mô hình khi dùng Claude Code: `haiku` nhanh nhất; `sonnet`, `opus` dịch kỹ hơn nhưng chậm hơn |
+| `claude_code_sessions` | `3` | Số phiên Claude Code dịch song song |
+| `claude_model` | `claude-opus-5-5` | Mô hình khi dùng `api`. `claude-haiku-5-5` nhanh và rẻ hơn |
+| `claude_effort` | `low` | Mức suy nghĩ khi dùng `api`. `low` cho tốc độ |
+| `target_language` | `Vietnamese` | Ngôn ngữ đích của bản dịch Claude. Bản dịch nhanh luôn là tiếng Việt |
+| `local_draft` | `true` | Bật bản dịch nhanh trên máy |
+| `local_model_dir` | `models/opus-mt-en-vi` | Thư mục mô hình dịch nhanh |
+| `whisper_model` | `small.en` | Mô hình nhận dạng chính thức. `base.en` nhanh hơn; `medium.en` chính xác hơn nhưng chậm |
+| `live_captions` | `true` | Hiện chữ khi đang nói (tốn thêm CPU) |
+| `live_caption_model` | `base.en` | Mô hình cho chữ đang nói. `tiny.en` nhanh hơn |
+| `capture_mic` | `true` | Thu cả micro của bạn |
+| `silence_ms` | `500` | Khoảng lặng (ms) để chốt một câu |
+| `soft_cut_seconds` | `4` | Sau chừng này giây nói liên tục, cắt câu ở chỗ ngập ngừng ngắn |
+| `max_segment_seconds` | `8` | Câu dài quá mức này thì cắt |
+| `font_size` | `15` | Cỡ chữ |
+| `opacity` | `0.95` | Độ trong suốt cửa sổ (0–1) |
+
+## 7. Cách hoạt động
+
+```
+loa (loopback) ─┐                    ┌─ base.en ─► chữ đang nói
+                ├─► cắt câu (VAD) ───┤
+micro ──────────┘                    └─ small.en ─► chữ tiếng Anh ─┬─► opus-mt (máy) ─► bản dịch nhanh
+                                                                   └─► Claude ─────────► bản dịch Claude
+```
+
+1. **Thu âm thanh** (`audio_capture.py`): thu đồng thời từ loa mặc định qua WASAPI loopback
+   và từ micro mặc định.
+2. **Cắt câu**: chốt câu khi gặp khoảng lặng 0,5 giây. Khi người nói liên tục, sau 4 giây app
+   cắt ở chỗ ngập ngừng ngắn; tối đa 8 giây một câu.
+3. **Nhận dạng giọng nói** (`pipeline.py`, faster-whisper): khi người nói chưa dứt câu, mô
+   hình nhỏ `base.en` cập nhật chữ sau mỗi khoảng 0,7 giây. Khi dứt câu, `small.en` cho chữ
+   chính xác hơn.
+4. **Dịch nhanh**: mô hình opus-mt EN→VI chạy bằng CTranslate2 trên máy, trong khoảng 0,1 giây.
+5. **Dịch bằng Claude**: mặc định qua 3 phiên `claude -p` chạy song song, mỗi phiên giữ ngữ
+   cảnh các câu trước. Bản dịch Claude thay bản dịch nhanh khi xong.
+
+### Dữ liệu đi đâu
+
+- **Âm thanh không rời khỏi máy.** Mọi bước nhận dạng giọng nói chạy offline.
+- **Bản dịch nhanh** cũng chạy hoàn toàn trên máy.
+- **Chỉ chữ tiếng Anh** được gửi lên Claude để dịch, qua tài khoản Claude của bạn (hoặc qua
+  API key nếu dùng `api`). Lượt dùng tính vào hạn mức của tài khoản đó.
+
+Khi dùng `api`, request có tham số `fallbacks: "default"`: nếu Claude từ chối một câu, API tự
+chạy lại câu đó trên mô hình dự phòng. Muốn bỏ thì xoá `betas` và `fallbacks` trong
+`pipeline.py`.
+
+## 8. Giới hạn hiện tại
+
+- Chỉ phân biệt "tôi" và "người khác", chưa tách từng người trong cuộc họp.
+- Chỉ nhận dạng tiếng Anh.
+- Bản dịch nhanh kém chính xác hơn Claude, nhất là với thuật ngữ chuyên môn. Nó chỉ để đọc
+  tạm trong vài giây chờ bản Claude.
+- Không tự theo khi đổi thiết bị âm thanh mặc định lúc app đang chạy.

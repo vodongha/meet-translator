@@ -1,0 +1,6 @@
+anthropic
+faster-whisper
+PyAudioWPatch
+PySide6
+numpy
+sentencepiece
