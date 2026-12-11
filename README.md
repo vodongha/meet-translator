@@ -74,11 +74,21 @@ Script làm hai việc:
 Bỏ qua bước này thì app vẫn chạy, chỉ chậm hơn: nhận dạng trên CPU và không có bản dịch nhanh.
 Máy không có GPU Intel thì app tự dùng CPU.
 
+**Bước 4 (tuỳ chọn). Tạo biểu tượng trên Desktop.** Chạy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\create_shortcut.ps1
+```
+
+Desktop sẽ có biểu tượng **"Phiên dịch họp"**. Nháy đúp là mở app, không hiện cửa sổ đen như
+`run.bat`.
+
 Các lần sau app mở trong vài giây.
 
 ## 4. Sử dụng
 
-1. Mở cuộc họp như bình thường, rồi nháy đúp `run.bat`.
+1. Mở cuộc họp như bình thường, rồi nháy đúp biểu tượng **"Phiên dịch họp"** trên Desktop
+   (hoặc `run.bat`).
 2. Cửa sổ "Phiên dịch họp" hiện lên. Khi dòng trạng thái dưới đáy báo
    **"Đang nghe loa và micro…"** là app đã sẵn sàng.
 3. Các thao tác:
