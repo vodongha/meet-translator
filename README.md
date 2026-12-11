@@ -12,8 +12,11 @@ Mỗi câu đi qua ba giai đoạn trong cùng một ô:
 | Giai đoạn | Hiển thị | Khi nào |
 |---|---|---|
 | Đang nói | Chữ tiếng Anh xám, nghiêng, có dấu "…" | khoảng 1 giây sau khi người nói bắt đầu |
-| Dứt câu | Chữ tiếng Anh chính xác + **bản dịch nhanh** vàng nhạt, nghiêng | ngay khi dứt câu |
-| Claude dịch xong | **Bản dịch Claude** vàng sáng thay bản nhanh | 5–8 giây sau khi dứt câu |
+| Dứt câu | Chữ tiếng Anh chính xác + **bản dịch nhanh** vàng nhạt, nghiêng | khoảng 0,5 giây sau khi dứt câu (có GPU Intel), 2–3 giây nếu chỉ dùng CPU |
+| Claude dịch xong | **Bản dịch Claude** vàng sáng thay bản nhanh | khoảng 2 giây sau khi dứt câu (có GPU Intel), 3–4 giây nếu chỉ dùng CPU |
+
+Các con số trên đo trong một cuộc họp thật trên laptop Intel Core Ultra 7 (GPU Arc), chưa tính
+0,5 giây im lặng app chờ để biết câu đã dứt.
 
 ---
 
@@ -25,7 +28,9 @@ Mỗi câu đi qua ba giai đoạn trong cùng một ô:
 - **Claude Code CLI** đã đăng nhập bằng tài khoản Claude của bạn (xem bước 3). Không cần
   API key.
 - **Nên dùng tai nghe** (xem [Xử lý sự cố](#5-xử-lý-sự-cố)).
-- Khoảng **1 GB dung lượng trống** cho thư viện và các mô hình.
+- Khoảng **2,5 GB dung lượng trống** cho thư viện và các mô hình.
+- **Nên có GPU Intel** (Arc hoặc Iris Xe, thường có trên laptop Intel đời mới): nhận dạng giọng
+  nói nhanh gấp khoảng 4 lần. Không có thì app chạy trên CPU, chậm hơn.
 
 ## 2. Tải mã nguồn
 
@@ -108,6 +113,8 @@ Mỗi câu đã dịch, app ghi một dòng `TIMING` vào `app.log` cho biết �
 | Không hiện gì khi người khác nói | Kiểm tra âm thanh có phát ra **thiết bị mặc định** của Windows không (Settings → Sound → Output) |
 | Không hiện gì khi bạn nói | Kiểm tra micro mặc định (Settings → Sound → Input) và quyền micro cho ứng dụng desktop |
 | Dòng trạng thái báo *"Không thu được… Đang thử lại…"* | Tai nghe vừa ngắt kết nối. App tự thử lại sau mỗi 3 giây |
+| Mở app thì hiện *"Ứng dụng đang chạy rồi"* | App đã mở ở đâu đó (có thể bị cửa sổ khác che). Mỗi lúc chỉ chạy được một app, vì hai app cùng nghe sẽ tranh nhau CPU |
+| Chữ tiếng Anh chính thức đến chậm (`stt` trong dòng `TIMING` trên 1,5 giây) | Tìm dòng `Speech recognition:` trong `app.log`. Nếu ghi `CPU` thì app không dùng GPU: chạy `setup_models.bat` (bước 3); nếu đã chạy rồi, lỗi tải GPU nằm ngay phía trên dòng đó |
 | App mở rồi tắt ngay | Xem `app.log`. Thử chạy `.venv\Scripts\python.exe app.py` trong terminal để thấy lỗi trực tiếp |
 | Máy nóng hoặc chậm | Đặt `"live_captions": false`, hoặc dùng `"live_caption_model": "tiny.en"` |
 | Bản dịch Claude đến chậm | Tăng `"claude_code_sessions"` lên 4, hoặc dùng `"translator": "api"` nếu có API key |
@@ -144,20 +151,23 @@ App tự tạo `config.json` ở lần chạy đầu. Sửa file rồi mở lạ
 ```
 loa (loopback) ─┐                    ┌─ base.en ─► chữ đang nói
                 ├─► cắt câu (VAD) ───┤
-micro ──────────┘                    └─ small.en ─► chữ tiếng Anh ─┬─► opus-mt (máy) ─► bản dịch nhanh
-                                                                   └─► Claude ─────────► bản dịch Claude
+micro ──────────┘                    └─ small.en (GPU) ─► chữ tiếng Anh ─┬─► opus-mt (máy) ─► bản dịch nhanh
+                                                                         └─► Claude ─────────► bản dịch Claude
 ```
 
 1. **Thu âm thanh** (`audio_capture.py`): thu đồng thời từ loa mặc định qua WASAPI loopback
    và từ micro mặc định.
 2. **Cắt câu**: chốt câu khi gặp khoảng lặng 0,5 giây. Khi người nói liên tục, sau 4 giây app
    cắt ở chỗ ngập ngừng ngắn; tối đa 8 giây một câu.
-3. **Nhận dạng giọng nói** (`pipeline.py`, faster-whisper): khi người nói chưa dứt câu, mô
-   hình nhỏ `base.en` cập nhật chữ sau mỗi khoảng 0,7 giây. Khi dứt câu, `small.en` cho chữ
-   chính xác hơn.
+3. **Nhận dạng giọng nói** (`pipeline.py`): khi người nói chưa dứt câu, mô hình nhỏ `base.en`
+   (faster-whisper, CPU) cập nhật chữ sau mỗi khoảng 0,7 giây. Khi dứt câu, `small.en` chạy trên
+   GPU Intel qua OpenVINO cho chữ chính xác hơn, trong khoảng 0,4 giây; không có GPU thì dùng
+   `distil-small.en` trên CPU. Lúc còn câu chờ nhận dạng chính thức, app tạm bỏ qua phụ đề tạm
+   để nhường CPU.
 4. **Dịch nhanh**: mô hình opus-mt EN→VI chạy bằng CTranslate2 trên máy, trong khoảng 0,1 giây.
-5. **Dịch bằng Claude**: mặc định qua 3 phiên `claude -p` chạy song song, mỗi phiên giữ ngữ
-   cảnh các câu trước. Bản dịch Claude thay bản dịch nhanh khi xong.
+5. **Dịch bằng Claude**: mặc định qua 3 phiên `claude -p` (mô hình `sonnet`) chạy song song.
+   Mỗi câu gửi kèm 5 câu vừa nói trước đó làm ngữ cảnh, và danh sách `glossary` nếu có. Bản
+   dịch Claude thay bản dịch nhanh khi xong.
 
 ### Dữ liệu đi đâu
 
