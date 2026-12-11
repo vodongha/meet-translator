@@ -33,7 +33,7 @@ sys.excepthook = _log_exception
 threading.excepthook = lambda a: _log_exception(a.exc_type, a.exc_value, a.exc_traceback)
 
 from PySide6.QtCore import QDir, QLockFile, QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QMouseEvent
+from PySide6.QtGui import QFont, QIcon, QMouseEvent
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QScrollArea, QSizeGrip, QVBoxLayout, QWidget)
 
@@ -402,6 +402,7 @@ def main() -> None:
     config = load_config()
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
+    app.setWindowIcon(QIcon(str(APP_DIR / "icon.ico")))
     # A second copy would listen to the same audio and halve the CPU left for each.
     lock = QLockFile(str(Path(QDir.tempPath()) / "meet-translator.lock"))
     if not lock.tryLock(100):
