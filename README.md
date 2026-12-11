@@ -117,7 +117,7 @@ App tự tạo `config.json` ở lần chạy đầu. Sửa file rồi mở lạ
 | `target_language` | `Vietnamese` | Ngôn ngữ đích của bản dịch Claude. Bản dịch nhanh luôn là tiếng Việt |
 | `local_draft` | `true` | Bật bản dịch nhanh trên máy |
 | `local_model_dir` | `models/opus-mt-en-vi` | Thư mục mô hình dịch nhanh |
-| `whisper_model` | `small.en` | Mô hình nhận dạng chính thức. `base.en` nhanh hơn; `medium.en` chính xác hơn nhưng chậm |
+| `whisper_model` | `distil-small.en` | Mô hình nhận dạng chính thức. Chính xác như `small.en` nhưng nhanh gấp khoảng 2,5 lần trên CPU. `base.en` nhanh hơn nữa nhưng kém hơn |
 | `live_captions` | `true` | Hiện chữ khi đang nói (tốn thêm CPU) |
 | `live_caption_model` | `base.en` | Mô hình cho chữ đang nói. `tiny.en` nhanh hơn |
 | `capture_mic` | `true` | Thu cả micro của bạn |

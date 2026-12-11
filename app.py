@@ -31,9 +31,9 @@ def _log_exception(exc_type, exc, tb) -> None:
 sys.excepthook = _log_exception
 threading.excepthook = lambda a: _log_exception(a.exc_type, a.exc_value, a.exc_traceback)
 
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
+from PySide6.QtCore import QDir, QLockFile, QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QMouseEvent
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QScrollArea, QSizeGrip, QVBoxLayout, QWidget)
 
 from audio_capture import ME, OTHERS, AudioCapture
@@ -57,7 +57,8 @@ DEFAULT_CONFIG = {
     # quick offline draft translation, shown until Claude's arrives
     "local_draft": True,
     "local_model_dir": "models/opus-mt-en-vi",
-    "whisper_model": "small.en",
+    # distil-small.en: as accurate as small.en on meeting speech, 2.5x faster on CPU
+    "whisper_model": "distil-small.en",
     "live_captions": True,
     "live_caption_model": "base.en",
     "capture_mic": True,
@@ -334,6 +335,11 @@ def main() -> None:
     config = load_config()
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
+    # A second copy would listen to the same audio and halve the CPU left for each.
+    lock = QLockFile(str(Path(QDir.tempPath()) / "meet-translator.lock"))
+    if not lock.tryLock(100):
+        QMessageBox.information(None, "Phiên dịch họp", "Ứng dụng đang chạy rồi.")
+        return
     overlay = Overlay(config)
     bridge = Bridge()
 
@@ -349,7 +355,7 @@ def main() -> None:
 
     glossary = [str(term).strip() for term in config["glossary"] if str(term).strip()]
     partials = (PartialTranscriber(bridge.partial.emit, model_size=config["live_caption_model"],
-                                   glossary=glossary)
+                                   glossary=glossary, busy=lambda: not segments.empty())
                 if config["live_captions"] else None)
     captures = [AudioCapture(segments, source, paused, on_error=capture_status,
                              on_partial=partials.post if partials else None,

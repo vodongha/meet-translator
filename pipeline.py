@@ -84,7 +84,7 @@ class Transcriber(threading.Thread):
         from faster_whisper import WhisperModel
 
         self.on_status(f"Đang tải mô hình nhận dạng giọng nói ({self.model_size})…")
-        model = WhisperModel(self.model_size, device="cpu", compute_type="int8", cpu_threads=6)
+        model = WhisperModel(self.model_size, device="cpu", compute_type="int8", cpu_threads=8)
         self.on_status(self.listening_text)
 
         while True:
@@ -107,13 +107,15 @@ class PartialTranscriber(threading.Thread):
     """Live captions: re-transcribes the line still being spoken with a small, fast model.
 
     Only the newest audio per speaker is kept; older requests are skipped, so this never
-    falls behind. The final text still comes from Transcriber.
+    falls behind. The final text still comes from Transcriber, which goes first: while it
+    has lines waiting (`busy`), live captions are skipped so they do not take its CPU.
     """
 
     def __init__(self, on_partial: Callable[[str, str, str], None], model_size: str = "base.en",
-                 glossary: list[str] | None = None):
+                 glossary: list[str] | None = None, busy: Callable[[], bool] = lambda: False):
         super().__init__(daemon=True)
         self.on_partial = on_partial
+        self.busy = busy
         self.model_size = model_size
         self.hotwords = glossary_hotwords(glossary or [])
         self._pending: dict[str, tuple[str, np.ndarray]] = {}
@@ -135,6 +137,8 @@ class PartialTranscriber(threading.Thread):
                 jobs, self._pending = self._pending, {}
                 self._wake.clear()
             for speaker, (key, audio) in jobs.items():
+                if self.busy():
+                    break
                 segments, _ = model.transcribe(
                     audio, language="en", beam_size=1, vad_filter=False,
                     condition_on_previous_text=False, without_timestamps=True,
