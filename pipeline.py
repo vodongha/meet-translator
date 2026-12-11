@@ -7,6 +7,7 @@ import queue
 import shutil
 import subprocess
 import threading
+import traceback
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,8 +51,64 @@ def glossary_rule(glossary: list[str]) -> str:
 
 
 def _clean(segments) -> str:
-    text = " ".join(s.text.strip() for s in segments).strip()
+    return _clean_text(" ".join(s.text.strip() for s in segments))
+
+
+def _clean_text(text: str) -> str:
+    text = text.strip()
     return "" if text.lower() in _HALLUCINATIONS else text
+
+
+class _CpuWhisper:
+    """faster-whisper on the CPU (CTranslate2 int8)."""
+
+    def __init__(self, model_size: str):
+        from faster_whisper import WhisperModel
+        self.name = f"{model_size}, CPU"
+        self.model = WhisperModel(model_size, device="cpu", compute_type="int8", cpu_threads=8)
+
+    def transcribe(self, audio: np.ndarray, prompt: str | None, hotwords: str | None) -> str:
+        segments, _ = self.model.transcribe(
+            audio, language="en", beam_size=1, vad_filter=True,
+            condition_on_previous_text=False, without_timestamps=True,
+            initial_prompt=prompt, hotwords=hotwords)
+        return _clean(segments)
+
+
+class _OpenVinoWhisper:
+    """Whisper through OpenVINO on the Intel GPU: about 4x faster than the CPU per line,
+    and it leaves the CPU to live captions and the draft translation."""
+
+    def __init__(self, model_dir: Path, device: str):
+        import openvino_genai
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        self._speech = lambda audio: get_speech_timestamps(audio, VadOptions())
+        self.name = f"{Path(model_dir).name}, {device}"
+        self.pipe = openvino_genai.WhisperPipeline(str(model_dir), device)
+        self.config = self.pipe.get_generation_config()
+        if self.config.is_multilingual:
+            self.config.language = "<|en|>"
+            self.config.task = "transcribe"
+        self.pipe.generate(np.zeros(16000, np.float32), self.config)  # compile before the first line
+
+    def transcribe(self, audio: np.ndarray, prompt: str | None, hotwords: str | None) -> str:
+        # Whisper invents text for noise ("Thank you."); faster-whisper's vad_filter prevents
+        # that on the CPU path, the same Silero VAD does it here.
+        if not self._speech(audio):
+            return ""
+        self.config.initial_prompt = prompt
+        self.config.hotwords = hotwords
+        return _clean_text(self.pipe.generate(audio, self.config).texts[0])
+
+
+def load_whisper(model_size: str, gpu_model_dir: Path | None, device: str):
+    """The GPU model when there is one and it loads, otherwise faster-whisper on the CPU."""
+    if gpu_model_dir is not None and device.upper() != "CPU" and Path(gpu_model_dir).is_dir():
+        try:
+            return _OpenVinoWhisper(gpu_model_dir, device.upper())
+        except Exception:
+            traceback.print_exc()  # to app.log; the CPU model still works
+    return _CpuWhisper(model_size)
 
 
 class Transcriber(threading.Thread):
@@ -61,9 +118,12 @@ class Transcriber(threading.Thread):
                  on_line: Callable[[Line], None], on_status: Callable[[str], None],
                  model_size: str = "small.en", listening_text: str = "Đang nghe…",
                  on_drop: Callable[[str], None] = lambda key: None,
-                 glossary: list[str] | None = None):
+                 glossary: list[str] | None = None, gpu_model_dir: Path | None = None,
+                 device: str = "GPU"):
         super().__init__(daemon=True)
         self.segments = segments
+        self.gpu_model_dir = gpu_model_dir
+        self.device = device
         self.on_line = on_line
         self.on_status = on_status
         self.on_drop = on_drop
@@ -81,20 +141,14 @@ class Transcriber(threading.Thread):
             raise
 
     def _run(self) -> None:
-        from faster_whisper import WhisperModel
-
-        self.on_status(f"Đang tải mô hình nhận dạng giọng nói ({self.model_size})…")
-        model = WhisperModel(self.model_size, device="cpu", compute_type="int8", cpu_threads=8)
+        self.on_status("Đang tải mô hình nhận dạng giọng nói…")
+        model = load_whisper(self.model_size, self.gpu_model_dir, self.device)
+        print(f"Speech recognition: {model.name}", flush=True)
         self.on_status(self.listening_text)
 
         while True:
             speaker, key, audio = self.segments.get()
-            segments, _ = model.transcribe(
-                audio, language="en", beam_size=1, vad_filter=True,
-                condition_on_previous_text=False, without_timestamps=True,
-                initial_prompt=self._last_text[-200:] or None, hotwords=self.hotwords,
-            )
-            text = _clean(segments)
+            text = model.transcribe(audio, self._last_text[-200:] or None, self.hotwords)
             if not text:
                 self.on_drop(key)
                 continue

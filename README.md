@@ -46,20 +46,28 @@ claude auth login
 
 Kiểm tra lại: `claude auth status` phải báo `"loggedIn": true`.
 
-**Bước 2. Tạo mô hình dịch nhanh trên máy.** Nháy đúp `setup_models.bat`, hoặc chạy:
+**Bước 2. Mở app lần đầu.** Nháy đúp `run.bat`. Lần đầu:
+- app tự tạo thư mục `.venv` và cài thư viện (vài phút);
+- app tải mô hình nhận dạng giọng nói dự phòng cho CPU `distil-small.en` (khoảng 330 MB) và
+  mô hình phụ đề tạm `base.en` (khoảng 140 MB) vào bộ nhớ đệm HuggingFace. Trong lúc này,
+  dòng trạng thái báo "Đang tải mô hình…".
+
+Đóng app sau khi nó báo "Đang nghe…".
+
+**Bước 3. Tải mô hình GPU và mô hình dịch nhanh.** Nháy đúp `setup_models.bat`, hoặc chạy:
 
 ```powershell
 .\setup_models.bat
 ```
 
-Script tạo `models\opus-mt-en-vi` (khoảng 74 MB). Để chuyển đổi, nó tải tạm khoảng 1 GB
-(torch) rồi tự xoá sau khi xong, mất vài phút. Bỏ qua bước này thì app vẫn chạy, chỉ không có
-bản dịch nhanh: phải chờ bản dịch Claude.
+Script làm hai việc:
+- tải `models\whisper-small.en-fp16-ov` (khoảng 470 MB): Whisper cho GPU Intel (Arc / Iris Xe)
+  qua OpenVINO. Mỗi câu chỉ mất khoảng 0,3–0,6 giây thay vì 1,5–2,5 giây trên CPU;
+- tạo `models\opus-mt-en-vi` (khoảng 74 MB) cho bản dịch nhanh. Để chuyển đổi, nó tải tạm
+  khoảng 1 GB (torch) rồi tự xoá sau khi xong, mất vài phút.
 
-**Bước 3. Mở app lần đầu.** Nháy đúp `run.bat`. Lần đầu:
-- app tự tạo thư mục `.venv` và cài thư viện (vài phút);
-- app tải hai mô hình nhận dạng giọng nói `small.en` (khoảng 480 MB) và `base.en` (khoảng
-  140 MB) vào bộ nhớ đệm HuggingFace. Trong lúc này, dòng trạng thái báo "Đang tải mô hình…".
+Bỏ qua bước này thì app vẫn chạy, chỉ chậm hơn: nhận dạng trên CPU và không có bản dịch nhanh.
+Máy không có GPU Intel thì app tự dùng CPU.
 
 Các lần sau app mở trong vài giây.
 
@@ -89,6 +97,8 @@ lại app.
 
 Khi có lỗi, app ghi chi tiết vào `app.log` trong thư mục app. Gửi file này khi cần hỗ trợ.
 
+Mỗi câu đã dịch, app ghi một dòng `TIMING` vào `app.log` cho biết độ trễ đến từ đâu (tính bằng giây, từ lúc dứt câu): `wait` chờ nhận dạng, `stt` thời gian nhận dạng, `en` lúc hiện chữ tiếng Anh, `draft` bản dịch nhanh, `vi1` chữ đầu tiên của Claude, `vi` Claude dịch xong, `backlog` số câu đang chờ.
+
 | Hiện tượng | Nguyên nhân và cách xử lý |
 |---|---|
 | Dưới câu hiện *"Claude Code chưa đăng nhập…"* | Chạy `claude auth login` (bước 1), rồi mở lại app |
@@ -117,7 +127,9 @@ App tự tạo `config.json` ở lần chạy đầu. Sửa file rồi mở lạ
 | `target_language` | `Vietnamese` | Ngôn ngữ đích của bản dịch Claude. Bản dịch nhanh luôn là tiếng Việt |
 | `local_draft` | `true` | Bật bản dịch nhanh trên máy |
 | `local_model_dir` | `models/opus-mt-en-vi` | Thư mục mô hình dịch nhanh |
-| `whisper_model` | `distil-small.en` | Mô hình nhận dạng chính thức. Chính xác như `small.en` nhưng nhanh gấp khoảng 2,5 lần trên CPU. `base.en` nhanh hơn nữa nhưng kém hơn |
+| `whisper_device` | `GPU` | Nơi chạy nhận dạng chính thức: `GPU` (Intel, qua OpenVINO) hoặc `CPU`. Nếu GPU không tải được, app tự chuyển sang CPU (lý do ghi trong `app.log`) |
+| `whisper_gpu_model_dir` | `models/whisper-small.en-fp16-ov` | Mô hình OpenVINO cho GPU |
+| `whisper_model` | `distil-small.en` | Mô hình khi chạy trên CPU. Chính xác như `small.en` nhưng nhanh gấp khoảng 2,5 lần. `base.en` nhanh hơn nữa nhưng kém hơn |
 | `live_captions` | `true` | Hiện chữ khi đang nói (tốn thêm CPU) |
 | `live_caption_model` | `base.en` | Mô hình cho chữ đang nói. `tiny.en` nhanh hơn |
 | `capture_mic` | `true` | Thu cả micro của bạn |

@@ -6,6 +6,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -57,7 +58,11 @@ DEFAULT_CONFIG = {
     # quick offline draft translation, shown until Claude's arrives
     "local_draft": True,
     "local_model_dir": "models/opus-mt-en-vi",
-    # distil-small.en: as accurate as small.en on meeting speech, 2.5x faster on CPU
+    # Speech recognition on the Intel GPU (OpenVINO) when this model is present
+    # (setup_models.bat downloads it): small.en in about 0.3-0.6 s a line.
+    "whisper_gpu_model_dir": "models/whisper-small.en-fp16-ov",
+    "whisper_device": "GPU",  # "GPU", "NPU" or "CPU"
+    # CPU fallback. distil-small.en: as accurate as small.en, 2.5x faster on CPU
     "whisper_model": "distil-small.en",
     "live_captions": True,
     "live_caption_model": "base.en",
@@ -331,6 +336,68 @@ def has_credentials() -> bool:
                 or (Path.home() / ".config" / "anthropic").exists())
 
 
+class TimedQueue(queue.Queue):
+    """The segment queue, noting when each (speaker, key, audio) is queued and taken."""
+
+    def __init__(self):
+        super().__init__()
+        self.put_at: dict[str, tuple[float, int]] = {}
+        self.got_at: dict[str, float] = {}
+
+    def put(self, item, block=True, timeout=None):
+        self.put_at[item[1]] = (time.monotonic(), self.qsize())
+        super().put(item, block, timeout)
+
+    def get(self, block=True, timeout=None):
+        item = super().get(block, timeout)
+        self.got_at[item[1]] = time.monotonic()
+        return item
+
+
+class Timing:
+    """Writes one line per translated line to app.log: where its delay came from.
+
+    All times in seconds, counted from the moment the line's audio ended (was queued):
+    wait = queued until speech recognition took it, stt = recognition time,
+    en = final English shown, draft = offline draft, vi1 = first Claude word,
+    vi = Claude done. backlog = lines already waiting when it was queued.
+    """
+
+    def __init__(self, segments: TimedQueue):
+        self.segments = segments
+        self.lines: dict[int, dict] = {}
+
+    def line(self, line: Line) -> None:
+        put, backlog = self.segments.put_at.pop(line.key, (time.monotonic(), 0))
+        got = self.segments.got_at.pop(line.key, put)
+        now = time.monotonic()
+        self.lines[line.id] = {"put": put, "backlog": backlog, "wait": got - put,
+                               "stt": now - got, "en": now - put, "speaker": line.speaker,
+                               "words": len(line.english.split())}
+
+    def _mark(self, line_id: int, name: str) -> None:
+        t = self.lines.get(line_id)
+        if t is not None and name not in t:
+            t[name] = time.monotonic() - t["put"]
+
+    def draft(self, line_id: int, _text: str) -> None:
+        self._mark(line_id, "draft")
+
+    def delta(self, line_id: int, _text: str) -> None:
+        self._mark(line_id, "vi1")
+
+    def done(self, line_id: int, error: str | None = None) -> None:
+        t = self.lines.pop(line_id, None)
+        if t is None:
+            return
+        t["vi"] = time.monotonic() - t["put"]
+        fields = " ".join(f"{k}={t[k]:.2f}" if isinstance(t[k], float) else f"{k}={t[k]}"
+                          for k in ("speaker", "words", "backlog", "wait", "stt", "en", "draft",
+                                    "vi1", "vi") if k in t)
+        print(f"TIMING {time.strftime('%H:%M:%S')} line={line_id} {fields}"
+              + (" error" if error else ""), flush=True)
+
+
 def main() -> None:
     config = load_config()
     app = QApplication(sys.argv)
@@ -343,7 +410,8 @@ def main() -> None:
     overlay = Overlay(config)
     bridge = Bridge()
 
-    segments: queue.Queue = queue.Queue()
+    segments = TimedQueue()
+    timing = Timing(segments)
     paused = threading.Event()
     sources = ["loopback"] + (["mic"] if config["capture_mic"] else [])
     listening_text = ("Đang nghe loa và micro…" if config["capture_mic"]
@@ -383,7 +451,9 @@ def main() -> None:
     transcriber = Transcriber(segments, bridge.line.emit, bridge.status.emit,
                               model_size=config["whisper_model"],
                               listening_text=listening_text, on_drop=bridge.drop.emit,
-                              glossary=glossary)
+                              glossary=glossary,
+                              gpu_model_dir=APP_DIR / config["whisper_gpu_model_dir"],
+                              device=config["whisper_device"])
 
     def on_line(line: Line) -> None:
         overlay.add_line(line)
@@ -391,7 +461,12 @@ def main() -> None:
             local.submit(line)
         translator.submit(context.attach(line))
 
+    bridge.line.connect(timing.line)
     bridge.line.connect(on_line)
+    bridge.draft.connect(timing.draft)
+    bridge.delta.connect(timing.delta)
+    bridge.done.connect(timing.done)
+    bridge.error.connect(lambda line_id, msg: timing.done(line_id, msg))
     bridge.partial.connect(overlay.add_partial)
     bridge.drop.connect(overlay.drop)
     bridge.draft.connect(overlay.add_draft)
