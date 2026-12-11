@@ -3,4 +3,5 @@ faster-whisper
 PyAudioWPatch
 PySide6
 numpy
+openvino-genai
 sentencepiece
