@@ -37,15 +37,20 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPushB
                                QScrollArea, QSizeGrip, QVBoxLayout, QWidget)
 
 from audio_capture import ME, OTHERS, AudioCapture
-from pipeline import (ClaudeCodePool, Line, LocalTranslator, PartialTranscriber, Transcriber,
-                      Translator)
+from pipeline import (ClaudeCodePool, Line, LocalTranslator, MeetingContext, PartialTranscriber,
+                      Transcriber, Translator)
 
 DEFAULT_CONFIG = {
     # "claude_code": your Claude account via the Claude Code CLI (no API key needed)
     # "api": the Claude API with ANTHROPIC_API_KEY
     "translator": "claude_code",
-    "claude_code_model": "haiku",
+    # sonnet at low effort answers without thinking: faster than haiku, which still
+    # thinks 300-500 tokens per line at low effort, and more accurate
+    "claude_code_model": "sonnet",
     "claude_code_sessions": 3,
+    # names, products and terms of your meetings: Whisper hears them better and Claude
+    # keeps their spelling, e.g. ["konfipay", "EBICS", "sprint review", "Martin"]
+    "glossary": [],
     "claude_model": "claude-opus-5-5",
     "claude_effort": "low",
     "target_language": "Vietnamese",
@@ -342,7 +347,9 @@ def main() -> None:
         # None: the device works again after an error.
         bridge.status.emit(message or listening_text)
 
-    partials = (PartialTranscriber(bridge.partial.emit, model_size=config["live_caption_model"])
+    glossary = [str(term).strip() for term in config["glossary"] if str(term).strip()]
+    partials = (PartialTranscriber(bridge.partial.emit, model_size=config["live_caption_model"],
+                                   glossary=glossary)
                 if config["live_captions"] else None)
     captures = [AudioCapture(segments, source, paused, on_error=capture_status,
                              on_partial=partials.post if partials else None,
@@ -357,24 +364,26 @@ def main() -> None:
         translator = Translator(bridge.delta.emit, bridge.done.emit, bridge.error.emit,
                                 model=config["claude_model"],
                                 target_language=config["target_language"],
-                                effort=config["claude_effort"])
+                                effort=config["claude_effort"], glossary=glossary)
     else:
         translator = ClaudeCodePool(bridge.delta.emit, bridge.done.emit, bridge.error.emit,
                                     model=config["claude_code_model"],
                                     target_language=config["target_language"],
-                                    workers=config["claude_code_sessions"])
+                                    workers=config["claude_code_sessions"], glossary=glossary)
+    context = MeetingContext()
     local_dir = APP_DIR / config["local_model_dir"]
     local = (LocalTranslator(local_dir, bridge.draft.emit)
              if config["local_draft"] and LocalTranslator.available(local_dir) else None)
     transcriber = Transcriber(segments, bridge.line.emit, bridge.status.emit,
                               model_size=config["whisper_model"],
-                              listening_text=listening_text, on_drop=bridge.drop.emit)
+                              listening_text=listening_text, on_drop=bridge.drop.emit,
+                              glossary=glossary)
 
     def on_line(line: Line) -> None:
         overlay.add_line(line)
         if local is not None:
             local.submit(line)
-        translator.submit(line)
+        translator.submit(context.attach(line))
 
     bridge.line.connect(on_line)
     bridge.partial.connect(overlay.add_partial)

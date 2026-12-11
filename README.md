@@ -109,8 +109,9 @@ App tự tạo `config.json` ở lần chạy đầu. Sửa file rồi mở lạ
 | Khoá | Mặc định | Ý nghĩa |
 |---|---|---|
 | `translator` | `claude_code` | `claude_code`: dùng tài khoản Claude qua Claude Code CLI. `api`: gọi thẳng Claude API, cần biến môi trường `ANTHROPIC_API_KEY` |
-| `claude_code_model` | `haiku` | Mô hình khi dùng Claude Code: `haiku` nhanh nhất; `sonnet`, `opus` dịch kỹ hơn nhưng chậm hơn |
+| `claude_code_model` | `sonnet` | Mô hình khi dùng Claude Code. `sonnet` nhanh nhất: ở mức effort thấp nó dịch thẳng, còn `haiku` vẫn suy nghĩ trước nên chậm hơn khoảng 1,5 giây. `opus` dịch kỹ hơn nhưng chậm hơn |
 | `claude_code_sessions` | `3` | Số phiên Claude Code dịch song song |
+| `glossary` | `[]` | Tên người, sản phẩm, thuật ngữ hay gặp trong họp, ví dụ `["konfipay", "EBICS", "sprint review"]`. Whisper nghe đúng các từ này hơn, Claude giữ đúng chính tả |
 | `claude_model` | `claude-opus-5-5` | Mô hình khi dùng `api`. `claude-haiku-5-5` nhanh và rẻ hơn |
 | `claude_effort` | `low` | Mức suy nghĩ khi dùng `api`. `low` cho tốc độ |
 | `target_language` | `Vietnamese` | Ngôn ngữ đích của bản dịch Claude. Bản dịch nhanh luôn là tiếng Việt |
