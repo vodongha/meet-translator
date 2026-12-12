@@ -34,6 +34,7 @@ threading.excepthook = lambda a: _log_exception(a.exc_type, a.exc_value, a.exc_t
 
 from PySide6.QtCore import QDir, QLockFile, QObject, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QIcon, QMouseEvent
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QScrollArea, QSizeGrip, QVBoxLayout, QWidget)
 
@@ -398,17 +399,45 @@ class Timing:
               + (" error" if error else ""), flush=True)
 
 
+SINGLE_INSTANCE_NAME = "meet-translator-show"
+
+
+def _show_running_copy() -> bool:
+    """Asks the running copy to show its window. False when it cannot be reached."""
+    socket = QLocalSocket()
+    socket.connectToServer(SINGLE_INSTANCE_NAME)
+    if not socket.waitForConnected(1000):
+        return False
+    socket.disconnectFromServer()
+    return True
+
+
 def main() -> None:
     config = load_config()
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
     app.setWindowIcon(QIcon(str(APP_DIR / "icon.ico")))
-    # A second copy would listen to the same audio and halve the CPU left for each.
+    # Only one copy may run: a second one would listen to the same audio and halve the CPU
+    # left for each. Starting it again brings the running window back instead, which is the
+    # only way back once it is minimised, as it has no taskbar button.
     lock = QLockFile(str(Path(QDir.tempPath()) / "meet-translator.lock"))
     if not lock.tryLock(100):
-        QMessageBox.information(None, "Phiên dịch họp", "Ứng dụng đang chạy rồi.")
+        if not _show_running_copy():
+            QMessageBox.information(None, "Phiên dịch họp", "Ứng dụng đang chạy rồi.")
         return
     overlay = Overlay(config)
+    server = QLocalServer()
+    QLocalServer.removeServer(SINGLE_INSTANCE_NAME)
+    server.listen(SINGLE_INSTANCE_NAME)
+
+    def bring_to_front() -> None:
+        while (conn := server.nextPendingConnection()) is not None:
+            conn.disconnectFromServer()
+        overlay.showNormal()
+        overlay.raise_()
+        overlay.activateWindow()
+
+    server.newConnection.connect(bring_to_front)
     bridge = Bridge()
 
     segments = TimedQueue()
