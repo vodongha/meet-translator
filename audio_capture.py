@@ -114,8 +114,7 @@ class Segmenter:
 
 _PA_LOCK = threading.Lock()
 
-OTHERS = "others"  # what the speakers/headphones play
-ME = "me"  # the default microphone
+from speakers import ME, OTHERS  # noqa: E402,F401  (re-exported)
 
 
 class AudioCapture:

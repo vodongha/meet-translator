@@ -33,14 +33,15 @@ sys.excepthook = _log_exception
 threading.excepthook = lambda a: _log_exception(a.exc_type, a.exc_value, a.exc_traceback)
 
 from PySide6.QtCore import QDir, QLockFile, QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QFont, QIcon, QMouseEvent
+from PySide6.QtGui import QCursor, QFont, QGuiApplication, QIcon, QMouseEvent
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QScrollArea, QSizeGrip, QVBoxLayout, QWidget)
 
-from audio_capture import ME, OTHERS, AudioCapture
-from pipeline import (ClaudeCodePool, Line, LocalTranslator, MeetingContext, PartialTranscriber,
-                      Transcriber, Translator)
+from speakers import ME, OTHERS
+
+# audio_capture and pipeline load numpy, PortAudio, Whisper and the Claude SDK: right after
+# Windows starts that takes up to a minute or two, so main() imports them after the window shows.
 
 DEFAULT_CONFIG = {
     # "claude_code": your Claude account via the Claude Code CLI (no API key needed)
@@ -402,6 +403,16 @@ class Timing:
 SINGLE_INSTANCE_NAME = "meet-translator-show"
 
 
+def _place_on_cursor_screen(window: QWidget) -> None:
+    """Puts the window at the top right of the screen the mouse is on: the screen where the
+    shortcut was just clicked. Left to Windows, it can open on another monitor, out of sight."""
+    screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+    if window.isVisible() and window.screen() is screen:
+        return
+    area = screen.availableGeometry()
+    window.move(max(area.left(), area.right() - window.width() - 40), area.top() + 80)
+
+
 def _show_running_copy() -> bool:
     """Asks the running copy to show its window. False when it cannot be reached."""
     socket = QLocalSocket()
@@ -426,6 +437,15 @@ def main() -> None:
             QMessageBox.information(None, "Phiên dịch họp", "Ứng dụng đang chạy rồi.")
         return
     overlay = Overlay(config)
+    paused = threading.Event()
+    listening_text = ("Đang nghe loa và micro…" if config["capture_mic"]
+                      else "Đang nghe âm thanh hệ thống…")
+    overlay.paused = paused  # the pause button works while the rest is still loading
+    overlay.listening_text = listening_text
+    _place_on_cursor_screen(overlay)
+    overlay.show()  # status line: "Đang khởi động…" until the libraries below have loaded
+    QTimer.singleShot(0, overlay.raise_)
+    app.processEvents()
     server = QLocalServer()
     QLocalServer.removeServer(SINGLE_INSTANCE_NAME)
     server.listen(SINGLE_INSTANCE_NAME)
@@ -434,18 +454,22 @@ def main() -> None:
         while (conn := server.nextPendingConnection()) is not None:
             conn.disconnectFromServer()
         overlay.showNormal()
+        _place_on_cursor_screen(overlay)
         overlay.raise_()
         overlay.activateWindow()
 
     server.newConnection.connect(bring_to_front)
+    app.processEvents()
+
+    from audio_capture import AudioCapture
+    from pipeline import (ClaudeCodePool, Line, LocalTranslator, MeetingContext,
+                          PartialTranscriber, Transcriber, Translator)
+
     bridge = Bridge()
 
     segments = TimedQueue()
     timing = Timing(segments)
-    paused = threading.Event()
     sources = ["loopback"] + (["mic"] if config["capture_mic"] else [])
-    listening_text = ("Đang nghe loa và micro…" if config["capture_mic"]
-                      else "Đang nghe âm thanh hệ thống…")
 
     def capture_status(message: str | None) -> None:
         # None: the device works again after an error.
@@ -461,8 +485,6 @@ def main() -> None:
                              max_segment_s=config["max_segment_seconds"],
                              soft_cut_s=config["soft_cut_seconds"])
                 for source in sources]
-    overlay.paused = paused
-    overlay.listening_text = listening_text
 
     if config["translator"] == "api":
         translator = Translator(bridge.delta.emit, bridge.done.emit, bridge.error.emit,
@@ -504,7 +526,6 @@ def main() -> None:
     bridge.error.connect(overlay.show_error)
     bridge.status.connect(overlay.status.setText)
 
-    overlay.show()
     if config["translator"] == "api" and not has_credentials():
         overlay.status.setText("Chưa có Claude API key: đặt biến môi trường ANTHROPIC_API_KEY "
                                "rồi mở lại app.")
@@ -516,7 +537,6 @@ def main() -> None:
     transcriber.start()
     for capture in captures:
         capture.start()
-    QTimer.singleShot(0, overlay.raise_)
     sys.exit(app.exec())
 
 
