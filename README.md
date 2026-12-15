@@ -124,7 +124,7 @@ Mỗi câu đã dịch, app ghi một dòng `TIMING` vào `app.log` cho biết �
 | Không hiện gì khi người khác nói | Kiểm tra âm thanh có phát ra **thiết bị mặc định** của Windows không (Settings → Sound → Output) |
 | Không hiện gì khi bạn nói | Kiểm tra micro mặc định (Settings → Sound → Input) và quyền micro cho ứng dụng desktop |
 | Dòng trạng thái báo *"Không thu được… Đang thử lại…"* | Tai nghe vừa ngắt kết nối. App tự thử lại sau mỗi 3 giây |
-| Mở app thì hiện *"Ứng dụng đang chạy rồi"* | App đã mở ở đâu đó (có thể bị cửa sổ khác che). Mỗi lúc chỉ chạy được một app, vì hai app cùng nghe sẽ tranh nhau CPU |
+| Mở app thì hiện *"Ứng dụng đang chạy rồi"* | App đã mở ở đâu đó (có thể bị cửa sổ khác che hoặc đang thu nhỏ). Bấm biểu tượng EN/VI trên taskbar để đưa cửa sổ ra. Mỗi lúc chỉ chạy được một app, vì hai app cùng nghe sẽ tranh nhau CPU |
 | Chữ tiếng Anh chính thức đến chậm (`stt` trong dòng `TIMING` trên 1,5 giây) | Tìm dòng `Speech recognition:` trong `app.log`. Nếu ghi `CPU` thì app không dùng GPU: chạy `setup_models.bat` (bước 3); nếu đã chạy rồi, lỗi tải GPU nằm ngay phía trên dòng đó |
 | App mở rồi tắt ngay | Xem `app.log`. Thử chạy `.venv\Scripts\python.exe app.py` trong terminal để thấy lỗi trực tiếp |
 | Máy nóng hoặc chậm | Đặt `"live_captions": false`, hoặc dùng `"live_caption_model": "tiny.en"` |
