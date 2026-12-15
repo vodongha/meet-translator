@@ -189,7 +189,11 @@ class Bubble(QFrame):
 
 class Overlay(QWidget):
     def __init__(self, config: dict):
-        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        # A normal window (not Qt.Tool) so it has a taskbar button: minimised with "—", it
+        # comes back with a click on that button. WindowMinimizeButtonHint lets the taskbar
+        # button minimise it again even though the window has no frame.
+        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+                         | Qt.WindowMinimizeButtonHint)
         self.config = config
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowOpacity(config["opacity"])
@@ -425,12 +429,16 @@ def _show_running_copy() -> bool:
 
 def main() -> None:
     config = load_config()
+    if sys.platform == "win32":
+        # Its own taskbar identity: otherwise Windows groups the window under pythonw.exe
+        # and shows the Python icon instead of the app's.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("vodongha.meet-translator")
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
     app.setWindowIcon(QIcon(str(APP_DIR / "icon.ico")))
     # Only one copy may run: a second one would listen to the same audio and halve the CPU
-    # left for each. Starting it again brings the running window back instead, which is the
-    # only way back once it is minimised, as it has no taskbar button.
+    # left for each. Starting it again brings the running window back instead.
     lock = QLockFile(str(Path(QDir.tempPath()) / "meet-translator.lock"))
     if not lock.tryLock(100):
         if not _show_running_copy():
