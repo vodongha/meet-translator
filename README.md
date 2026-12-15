@@ -102,8 +102,9 @@ Các lần sau app mở trong vài giây.
 | Thu nhỏ / đóng | Nút **—** / **✕** |
 | Sao chép chữ | Bôi đen chữ trong ô rồi `Ctrl+C` |
 
-Cửa sổ **không có biểu tượng trên taskbar**. Nếu bị che, tìm nó trên màn hình; cửa sổ luôn
-nằm trên cùng. Cửa sổ đen của `run.bat` nháy lên rồi tắt là bình thường.
+Cửa sổ có biểu tượng trên taskbar: thu nhỏ bằng nút **—** rồi bấm biểu tượng đó để mở lại.
+Bấm biểu tượng "Phiên dịch họp" trên Desktop khi app đang chạy cũng đưa cửa sổ ra màn hình đang
+có chuột. Cửa sổ luôn nằm trên cùng. Cửa sổ đen của `run.bat` nháy lên rồi tắt là bình thường.
 
 App nghe **loa và micro mặc định của Windows**. Nếu đổi tai nghe khi app đang chạy, đóng và mở
 lại app.
